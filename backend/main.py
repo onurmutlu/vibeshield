@@ -6,7 +6,7 @@ from fastapi import FastAPI, Depends, HTTPException, Security
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field, ConfigDict
 
-app = FastAPI(title="VibeShield Security API", version="0.1.0")
+app = FastAPI(title="VibeShield Security API", version="0.2.0")
 
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
@@ -33,7 +33,7 @@ class Report(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "0.1.0"}
+    return {"status": "ok", "version": "0.2.0"}
 
 @app.post("/v1/reports/analyze", dependencies=[Depends(require_api_key)])
 def analyze(report: Report):
@@ -47,3 +47,35 @@ def analyze(report: Report):
         "status": "review_required" if report.findings or report.scanner_error_count else "no_reported_findings",
         "assurance": "Report analysis only; not a security certification."
     }
+
+
+# Tenant endpoints are independent of the legacy stateless server-key endpoint.
+from uuid import UUID
+from fastapi import Query, Response
+import tenant_store
+
+
+def require_tenant(provided: str | None = Security(api_key_header)) -> UUID:
+    return tenant_store.authenticate(provided)
+
+
+@app.post("/v1/reports", status_code=201)
+def store_report(report: Report, response: Response, tenant: UUID = Depends(require_tenant)):
+    response.headers["Cache-Control"] = "no-store"
+    return {**tenant_store.save_report(tenant, report.model_dump(mode="json")),
+            "analysis": analyze(report)}
+
+
+@app.get("/v1/reports")
+def report_history(response: Response, tenant: UUID = Depends(require_tenant),
+                   limit: int = Query(25, ge=1, le=100),
+                   offset: int = Query(0, ge=0, le=10000)):
+    response.headers["Cache-Control"] = "no-store"
+    return {"items": tenant_store.list_reports(tenant, limit, offset),
+            "limit": limit, "offset": offset}
+
+
+@app.get("/v1/reports/{report_id}")
+def report_detail(report_id: UUID, response: Response, tenant: UUID = Depends(require_tenant)):
+    response.headers["Cache-Control"] = "no-store"
+    return tenant_store.get_report(tenant, report_id)
