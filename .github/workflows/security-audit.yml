@@ -41,6 +41,11 @@ jobs:
           export VIBESHIELD_REPORT_DSN="postgresql://vs_ci_report:$REPORT_PASSWORD@127.0.0.1/vs_ci"
           cd backend
           python -m unittest -v test_postgres
+      - name: Dashboard browser smoke test
+        run: |
+          python -m pip install playwright==1.62.0
+          cd backend
+          python browser_smoke.py
       - name: Prepare reports
         run: mkdir -p reports
       - name: Secret scan (redacted)

@@ -5,8 +5,40 @@ import secrets
 from fastapi import FastAPI, Depends, HTTPException, Security
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field, ConfigDict
+from fastapi.exceptions import RequestValidationError
+from starlette.responses import FileResponse, JSONResponse
+from pathlib import Path
+from request_guard import ReportBodyLimit
 
-app = FastAPI(title="VibeShield Security API", version="0.2.0")
+app = FastAPI(title="VibeShield Security API", version="0.3.0")
+
+app.add_middleware(ReportBodyLimit)
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request, exc):
+    # Do not echo untrusted values, file paths or possible credentials.
+    return JSONResponse({"detail": "Invalid request"}, status_code=422)
+
+DASHBOARD = Path(__file__).resolve().parent / "dashboard"
+DASHBOARD_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+    "X-Frame-Options": "DENY",
+}
+
+@app.get("/dashboard", include_in_schema=False)
+def dashboard():
+    return FileResponse(DASHBOARD / "index.html", headers=DASHBOARD_HEADERS, media_type="text/html")
+
+@app.get("/dashboard/style.css", include_in_schema=False)
+def dashboard_style():
+    return FileResponse(DASHBOARD / "style.css", headers=DASHBOARD_HEADERS, media_type="text/css")
+
+@app.get("/dashboard/app.js", include_in_schema=False)
+def dashboard_script():
+    return FileResponse(DASHBOARD / "app.js", headers=DASHBOARD_HEADERS, media_type="application/javascript")
 
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
@@ -33,7 +65,7 @@ class Report(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "version": "0.2.0"}
+    return {"status": "ok", "version": "0.3.0"}
 
 @app.post("/v1/reports/analyze", dependencies=[Depends(require_api_key)])
 def analyze(report: Report):
