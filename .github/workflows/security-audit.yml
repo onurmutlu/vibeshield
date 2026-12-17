@@ -1,0 +1,54 @@
+name: VibeShield security audit
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Prepare reports
+        run: mkdir -p reports
+      - name: Secret scan (redacted)
+        id: secrets
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.2 git /repo --redact=100 --report-format json --report-path /repo/reports/gitleaks.json
+      - name: Static analysis
+        id: sast
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.112.0 semgrep scan --config p/default --metrics=off --error --json --output /src/reports/semgrep.json /src
+      - name: Dependency audit
+        id: deps
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:v1.9.2 --recursive --format json /src > reports/osv.json
+      - name: Upload redacted secret report only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vibeshield-secret-report
+          path: reports/gitleaks.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Audit summary
+        if: always()
+        env:
+          SECRETS: ${{ steps.secrets.outcome }}
+          SAST: ${{ steps.sast.outcome }}
+          DEPS: ${{ steps.deps.outcome }}
+        run: |
+          printf '## VibeShield audit\n\n| Check | Outcome |\n|---|---|\n| Secrets | %s |\n| Static analysis | %s |\n| Dependencies | %s |\n' "$SECRETS" "$SAST" "$DEPS" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$SECRETS" != success ] || [ "$SAST" != success ] || [ "$DEPS" != success ]; then
+            echo "Audit requires review: findings or scanner failure."
+            exit 1
+          fi
