@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -21,17 +21,17 @@ jobs:
         id: secrets
         continue-on-error: true
         run: |
-          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.24.2 git /repo --redact=100 --report-format json --report-path /repo/reports/gitleaks.json
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks@sha256:b5918eb91b8d2473cec722f066abb4352e4ffdc4ec9f4283ec143aba9ec9ebc4 git /repo --redact=100 --report-format json --report-path /repo/reports/gitleaks.json
       - name: Static analysis
         id: sast
         continue-on-error: true
         run: |
-          docker run --rm -v "$PWD:/src" semgrep/semgrep:1.112.0 semgrep scan --config p/default --metrics=off --error --json --output /src/reports/semgrep.json /src
+          docker run --rm -v "$PWD:/src" semgrep/semgrep@sha256:85782eaf09692e6dfb684cd3bad87ef315775814b01f76b4d15582e4ca7c1c89 semgrep scan --config p/default --metrics=off --error --json --output /src/reports/semgrep.json /src
       - name: Dependency audit
         id: deps
         continue-on-error: true
         run: |
-          docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:v1.9.2 --recursive --format json /src > reports/osv.json
+          docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner@sha256:239d47ec1a70af430c3cd57524d18e8b2d2dc2f28869384217b64f409ab6650a --recursive --format json /src > reports/osv.json
       - name: Normalize static findings (no source excerpts)
         if: always()
         run: |
@@ -56,7 +56,7 @@ jobs:
           PY
       - name: Upload normalized findings
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: vibeshield-normalized-findings
           path: reports/normalized.json
@@ -64,7 +64,7 @@ jobs:
           retention-days: 7
       - name: Upload redacted secret report only
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: vibeshield-secret-report
           path: reports/gitleaks.json
