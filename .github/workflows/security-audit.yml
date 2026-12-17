@@ -32,6 +32,36 @@ jobs:
         continue-on-error: true
         run: |
           docker run --rm -v "$PWD:/src" ghcr.io/google/osv-scanner:v1.9.2 --recursive --format json /src > reports/osv.json
+      - name: Normalize static findings (no source excerpts)
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path("reports/semgrep.json")
+          if not p.exists():
+              raise SystemExit("Missing static analysis report")
+          raw = json.loads(p.read_text())
+          findings = []
+          for item in raw.get("results", []):
+              findings.append({
+                  "engine": "semgrep",
+                  "rule_id": item.get("check_id"),
+                  "path": item.get("path"),
+                  "line": item.get("start", {}).get("line"),
+                  "severity": item.get("extra", {}).get("severity", "UNKNOWN")
+              })
+          Path("reports/normalized.json").write_text(json.dumps({"schema_version": 1, "findings": findings, "scanner_error_count": len(raw.get("errors", []))}, indent=2))
+          print(json.dumps(findings, indent=2))
+          PY
+      - name: Upload normalized findings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vibeshield-normalized-findings
+          path: reports/normalized.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Upload redacted secret report only
         if: always()
         uses: actions/upload-artifact@v4
