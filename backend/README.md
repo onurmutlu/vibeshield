@@ -1,5 +1,6 @@
-# VibeShield backend deployment
-Local development:
+# VibeShield Security API v0.2
+
+Local development (stateless analysis):
 ```sh
 cd backend
 python -m venv .venv
@@ -8,5 +9,24 @@ pip install -r requirements.txt
 export VIBESHIELD_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 uvicorn main:app --host 127.0.0.1 --port 8000
 ```
-The current API is stateless and uses one server key. Do not embed that key in browser JavaScript. The PostgreSQL migration is a schema foundation only, not integrated authentication.
-Before enabling customer access: provision separate non-owner database roles, implement credential lookup with hashed high-entropy keys, set tenant context transaction-locally, test cross-tenant reads/writes using the runtime role, enforce request size and rate limits, and add TLS. Do not expose the development server publicly.
+
+## Tenant report storage (staging)
+
+Apply migrations 001 and 002 once as a privileged database administrator in a dedicated database. Create two separate LOGIN roles with strong unique passwords, granting only `vibeshield_auth` to the authentication login and only `vibeshield_reports` to the report login. Neither login may own tables, be superuser or have BYPASSRLS. Use encrypted connections in deployed environments.
+
+Set `VIBESHIELD_AUTH_DSN` and `VIBESHIELD_REPORT_DSN` in the backend's secret environment (never in the web frontend). Missing DSNs cause storage endpoints to fail closed. Provision tenant and credentials using a privileged operator: generate a key with `"vs_" + secrets.token_urlsafe(32)`, insert the tenant, then insert the SHA-256 digest of the complete key (32 bytes) and tenant UUID into api_credentials. Distribute the plaintext key once over a secure channel and revoke it by setting revoked_at. Never store or log plaintext keys. Do not use the admin connection for API requests.
+
+| Method | Path | Authentication |
+|---|---|---|
+| POST | /v1/reports/analyze | Legacy server key; no persistence |
+| POST | /v1/reports | Tenant key; store and analyze |
+| GET | /v1/reports?limit=25&offset=0 | Tenant key; paginated history |
+| GET | /v1/reports/{id} | Tenant key; own report only |
+
+All keys use X-API-Key. Tenant IDs are derived from verified credentials, not supplied by the client. This API accepts normalized scanner reports, not arbitrary source code.
+
+## Verification
+
+Run `python -m unittest -v`. Real database tests require a disposable migrated database and both runtime DSNs plus VIBESHIELD_TEST_ADMIN_DSN (admin connection used only by test fixtures). Never point these tests at production. Tests check cross-tenant reads and writes, key revocation and API boundaries.
+
+Public deployment remains gated on passing the real PostgreSQL tests, request body size and rate limits, TLS, secure provisioning/rotation, retention and backup policy. The static marketing site is not connected to this API.
