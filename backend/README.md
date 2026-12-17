@@ -1,4 +1,4 @@
-# VibeShield Security API v0.2
+# VibeShield Security API v0.3
 
 Local development (stateless analysis):
 ```sh
@@ -29,4 +29,8 @@ All keys use X-API-Key. Tenant IDs are derived from verified credentials, not su
 
 Run `python -m unittest -v`. Real database tests require a disposable migrated database and both runtime DSNs plus VIBESHIELD_TEST_ADMIN_DSN (admin connection used only by test fixtures). Never point these tests at production. Tests check cross-tenant reads and writes, key revocation and API boundaries.
 
-Public deployment remains gated on passing the real PostgreSQL tests, request body size and rate limits, TLS, secure provisioning/rotation, retention and backup policy. The static marketing site is not connected to this API.
+## Customer dashboard
+
+Open `http://127.0.0.1:8000/dashboard` after configuring the tenant database. The dashboard uses the same-origin API, with a tenant key held only in volatile JavaScript memory; sign out or close the page to clear it. It imports normalized JSON reports, lists paginated history and displays individual findings. It does not initiate repository scans. The API rejects report bodies larger than 8 MiB and does not echo validation input.
+
+Public deployment remains gated on rate limits, TLS, secure provisioning/rotation, retention and backup policy. Use a reverse proxy with connection/request timeouts and limits. The static marketing site is not connected to this API.
