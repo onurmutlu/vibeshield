@@ -20,6 +20,27 @@ jobs:
           python -m pip install -r backend/requirements.txt
           cd backend
           python -m unittest -v
+      - name: PostgreSQL tenant isolation tests
+        run: |
+          sudo systemctl start postgresql
+          AUTH_PASSWORD="$(openssl rand -hex 32)"
+          REPORT_PASSWORD="$(openssl rand -hex 32)"
+          ADMIN_PASSWORD="$(openssl rand -hex 32)"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -v admin_password="$ADMIN_PASSWORD" <<'SQL'
+          CREATE ROLE vs_ci_admin LOGIN SUPERUSER PASSWORD :'admin_password';
+          CREATE DATABASE vs_ci OWNER vs_ci_admin;
+          SQL
+          sudo -u postgres psql -d vs_ci -v ON_ERROR_STOP=1 -f backend/migrations/001_tenants.sql
+          sudo -u postgres psql -d vs_ci -v ON_ERROR_STOP=1 -f backend/migrations/002_runtime_roles.sql
+          sudo -u postgres psql -d vs_ci -v ON_ERROR_STOP=1 -v auth_password="$AUTH_PASSWORD" -v report_password="$REPORT_PASSWORD" <<'SQL'
+          CREATE ROLE vs_ci_auth LOGIN PASSWORD :'auth_password' IN ROLE vibeshield_auth;
+          CREATE ROLE vs_ci_report LOGIN PASSWORD :'report_password' IN ROLE vibeshield_reports;
+          SQL
+          export VIBESHIELD_TEST_ADMIN_DSN="postgresql://vs_ci_admin:$ADMIN_PASSWORD@127.0.0.1/vs_ci"
+          export VIBESHIELD_AUTH_DSN="postgresql://vs_ci_auth:$AUTH_PASSWORD@127.0.0.1/vs_ci"
+          export VIBESHIELD_REPORT_DSN="postgresql://vs_ci_report:$REPORT_PASSWORD@127.0.0.1/vs_ci"
+          cd backend
+          python -m unittest -v test_postgres
       - name: Prepare reports
         run: mkdir -p reports
       - name: Secret scan (redacted)
